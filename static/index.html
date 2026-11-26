@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalChatGPT — Ultra-Light Ollama Workspace</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="dark">
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span>LocalChatGPT</span>
+        </div>
+        <button id="new-chat-btn" class="btn-primary btn-sm" title="Start new conversation">+ New Chat</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-label">Conversations</div>
+        <div id="conversation-list" class="scroll-list"></div>
+      </div>
+
+      <div class="sidebar-section docs-section">
+        <div class="section-header-row">
+          <div class="section-label">Documents (Local RAG)</div>
+          <label class="link-btn" for="doc-sidebar-input">+ Upload</label>
+          <input id="doc-sidebar-input" type="file" hidden multiple accept=".pdf,.docx,.xlsx,.csv,.txt,.md,.m,.py,.json,.yaml,.yml,.log,.tex" />
+        </div>
+        <div id="document-list" class="scroll-list docs-list"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="ollama-card">
+          <div class="ollama-status-row">
+            <span id="ollama-dot" class="status-dot offline"></span>
+            <span id="ollama-status-text">Checking Ollama...</span>
+          </div>
+          <div id="ollama-ram-text" class="ollama-subtext">Idle RAM: 0 GB</div>
+          <div class="ollama-actions">
+            <button id="start-ollama-btn" class="btn-ghost btn-xs" hidden>Start Ollama</button>
+            <button id="free-ram-btn" class="btn-ghost btn-xs" title="Unload model immediately (keep_alive=0) for MATLAB">Free RAM</button>
+            <button id="refresh-status-btn" class="btn-ghost btn-xs" title="Refresh status">Refresh</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="toggle-sidebar-btn" class="icon-btn" title="Toggle sidebar">☰</button>
+          <select id="model-select" class="select-control" title="Choose Ollama model">
+            <option value="qwen3.5:2b">qwen3.5:2b (Balanced • Vision + Tools)</option>
+            <option value="qwen3.5:0.8b">qwen3.5:0.8b (Ultra-Light • MATLAB Safe)</option>
+          </select>
+          <select id="ctx-select" class="select-control select-compact" title="Context window cap (lower uses less RAM)">
+            <option value="4096" selected>4K ctx (Low RAM)</option>
+            <option value="8192">8K ctx (Docs)</option>
+          </select>
+        </div>
+
+        <div class="topbar-right">
+          <label class="toggle-pill" title="Enable/disable Qwen3.5 internal thinking trace (Fast mode keeps RAM & latency low)">
+            <input id="think-toggle" type="checkbox" />
+            <span>Deep Think</span>
+          </label>
+          <label class="toggle-pill" title="Enable tool calling (calculator, doc page reader, JSON/CSV extractor)">
+            <input id="tools-toggle" type="checkbox" checked />
+            <span>Tools</span>
+          </label>
+          <label class="toggle-pill" title="Auto-search uploaded documents with citations">
+            <input id="rag-toggle" type="checkbox" checked />
+            <span>Doc RAG</span>
+          </label>
+          <button id="theme-toggle-btn" class="icon-btn" title="Toggle dark/light theme">◐</button>
+        </div>
+      </header>
+
+      <!-- Messages -->
+      <section id="chat-scroll" class="chat-scroll">
+        <div id="welcome-screen" class="welcome-screen">
+          <h1>What can I help you extract or solve today?</h1>
+          <p class="welcome-sub">
+            Running 100% locally via Ollama • Optimized for 16 GB RAM alongside MATLAB.
+            Drop images, PDFs, Word docs, Excel/CSV tables, or <code>.m</code> scripts below.
+          </p>
+          <div class="preset-grid">
+            <button class="preset-card" data-prompt="Extract all key fields and line items from the attached file into structured JSON and CSV using extract_structured_json.">
+              <strong>Extract JSON / CSV</strong>
+              <span>Invoices, tables, receipts, forms</span>
+            </button>
+            <button class="preset-card" data-prompt="Read and transcribe all text and equations from this image cleanly.">
+              <strong>Image OCR &amp; Equations</strong>
+              <span>Screenshots, handwritten notes, plots</span>
+            </button>
+            <button class="preset-card" data-prompt="Summarize the uploaded documents and cite exact filenames and page numbers for each claim.">
+              <strong>Multi-Doc Q&amp;A + Citations</strong>
+              <span>PDF, DOCX, XLSX, TXT</span>
+            </button>
+            <button class="preset-card" data-prompt="Analyze this MATLAB script or error screenshot, explain the root cause, and provide a clean fix.">
+              <strong>MATLAB Helper</strong>
+              <span>Debug errors, vectorize loops, plots</span>
+            </button>
+          </div>
+        </div>
+        <div id="messages-container" class="messages-container"></div>
+      </section>
+
+      <!-- Composer -->
+      <footer class="composer-wrap">
+        <div id="dropzone-banner" class="dropzone-banner" hidden>Drop images or documents to attach</div>
+        <div id="pending-attachments" class="pending-attachments"></div>
+
+        <form id="chat-form" class="composer-box">
+          <div class="composer-tools-row">
+            <label class="attach-btn" for="image-input" title="Upload image (PNG, JPG, WEBP)">
+              🖼 Image
+            </label>
+            <input id="image-input" type="file" hidden multiple accept=".png,.jpg,.jpeg,.webp,.gif,.bmp" />
+
+            <label class="attach-btn" for="doc-input" title="Upload document (PDF, DOCX, XLSX, CSV, TXT, .m)">
+              📄 Document
+            </label>
+            <input id="doc-input" type="file" hidden multiple accept=".pdf,.docx,.xlsx,.csv,.txt,.md,.m,.py,.json,.yaml,.yml,.log,.tex" />
+
+            <button type="button" id="quick-extract-btn" class="attach-btn" title="Prefill structured JSON/CSV extraction prompt">
+              ⚡ Extract JSON/CSV
+            </button>
+          </div>
+
+          <div class="composer-input-row">
+            <textarea
+              id="prompt-input"
+              rows="1"
+              placeholder="Ask anything, paste a screenshot (Ctrl+V), or drop PDFs / Excel / MATLAB files..."
+            ></textarea>
+            <button type="submit" id="send-btn" class="send-btn" title="Send message">Send</button>
+            <button type="button" id="stop-btn" class="stop-btn" hidden title="Stop generation">Stop</button>
+          </div>
+        </form>
+        <div class="composer-footnote">
+          Tip: Models auto-unload 2 minutes after idle so MATLAB gets full RAM back. Use <b>qwen3.5:0.8b</b> while MATLAB is heavy.
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Document Inspector Modal -->
+  <div id="doc-modal" class="modal" hidden>
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-doc-title">Document Preview</h3>
+        <button id="close-modal-btn" class="icon-btn">✕</button>
+      </div>
+      <div id="modal-doc-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
